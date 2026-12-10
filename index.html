@@ -25,7 +25,7 @@ label{display:block;font-size:.85rem;color:var(--mut);margin:0 0 4px}
 input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-width:0}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--berry);outline-offset:1px}
 .row{display:grid;grid-template-columns:1fr 1.3fr auto;gap:8px;margin:0 0 8px;align-items:center}
-.rule{display:grid;grid-template-columns:1fr auto 1fr auto;gap:8px;margin:0 0 8px;align-items:center}
+.rule{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px;padding-bottom:12px;border-bottom:1px dashed var(--line)}.rule select{flex:1 1 140px;width:auto}.rule .t{color:var(--mut);font-size:.9rem}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 button{font:inherit;font-weight:700;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:9px 14px;cursor:pointer}
 button.main{background:var(--berry);color:var(--berry-ink);border-color:var(--berry);padding:13px 20px;font-size:1.05rem}
@@ -41,7 +41,7 @@ ul.res li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;bord
 .ok{color:var(--ok)}.bad{color:var(--bad)}
 details summary{cursor:pointer;font-weight:700}
 code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:.85em}
-@media(max-width:560px){.row{grid-template-columns:1fr auto}.row input:nth-child(2){grid-column:1/-1;order:3}.rule{grid-template-columns:1fr 1fr}.rule .x{justify-self:end}}
+@media(max-width:560px){.row{grid-template-columns:1fr auto}.row input:nth-child(2){grid-column:1/-1;order:3}}
 </style>
 </head>
 <body>
@@ -56,16 +56,15 @@ code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:.85em}
   <button id="addP">Thêm người</button>
   <div class="grid" style="margin-top:16px">
     <div><label for="ev">Tên sự kiện</label><input id="ev" placeholder="Secret Santa 2026"></div>
-    <div><label for="bud">Ngân sách quà</label><input id="bud" placeholder="200.000đ"></div>
     <div><label for="dt">Ngày trao quà</label><input id="dt" placeholder="24/12/2026"></div>
   </div>
 </section>
 
 <section class="admin">
   <h2>2. Quản trị viên: loại trừ đặc biệt</h2>
-  <p class="sub">Chọn một người và người mà họ <b>không được bốc</b> (ví dụ vợ chồng, anh em, đã tặng năm ngoái). Hệ thống loại các cặp này ra trước khi bốc thăm.</p>
+  <p class="sub"><b>Không được bốc</b>: loại một cặp ra khỏi lần bốc (ví dụ vợ chồng, đã tặng năm ngoái). <b>Đổi người nhận</b>: một người không muốn tặng quà cho A và được chỉ định sang B. Cặp đã chỉ định được cố định trước, rồi hai người này được loại ra khỏi phần bốc ngẫu nhiên của những người còn lại.</p>
   <div id="rules"></div>
-  <button id="addR">Thêm quy tắc loại trừ</button>
+  <button id="addR">Thêm quy tắc không được bốc</button> <button id="addS">Thêm quy tắc đổi người nhận</button>
 </section>
 
 <section>
@@ -93,9 +92,10 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9);
 const KEY="secret-santa-v1";
-let S={people:[{id:uid(),name:"",email:""},{id:uid(),name:"",email:""},{id:uid(),name:"",email:""}],rules:[],ev:"",bud:"",dt:"",sid:"",tid:"",pk:""};
+let S={people:[{id:uid(),name:"",email:""},{id:uid(),name:"",email:""},{id:uid(),name:"",email:""}],rules:[],ev:"",dt:"",sid:"",tid:"",pk:""};
 
 try{const d=JSON.parse(localStorage.getItem(KEY)||"null");if(d&&d.people)S=d;}catch(e){}
+S.rules=S.rules||[];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 
 function render(){
@@ -104,34 +104,46 @@ function render(){
     <input aria-label="Email" type="email" placeholder="email@vidu.com" value="${esc(p.email)}" data-f="email">
     <button class="x" data-del="${p.id}" aria-label="Xóa">Xóa</button></div>`).join("");
   renderRules();
-  ["ev","bud","dt","sid","tid","pk"].forEach(k=>$(k).value=S[k]||"");
+  ["ev","dt","sid","tid","pk"].forEach(k=>$(k).value=S[k]||"");
 }
 function renderRules(){
-  const opts=sel=>`<option value="">Chọn người</option>`+S.people.filter(p=>p.name.trim()).map(p=>`<option value="${p.id}"${p.id===sel?" selected":""}>${esc(p.name)}</option>`).join("");
-  $("rules").innerHTML=S.rules.map(r=>`<div class="rule" data-rid="${r.id}">
-    <select aria-label="Người bốc" data-rf="a">${opts(r.a)}</select><span>không bốc</span>
-    <select aria-label="Người bị loại" data-rf="b">${opts(r.b)}</select>
+  const opts=(sel,blank)=>`<option value="">${blank}</option>`+S.people.filter(p=>p.name.trim()).map(p=>`<option value="${p.id}"${p.id===sel?" selected":""}>${esc(p.name)}</option>`).join("");
+  $("rules").innerHTML=S.rules.map(r=>{
+    const swap=r.type==="swap";
+    return `<div class="rule" data-rid="${r.id}">
+    <select aria-label="Người tặng" data-rf="a">${opts(r.a,"Người tặng")}</select>
+    ${swap?`<span class="t">không tặng</span><select aria-label="Người không muốn tặng" data-rf="b">${opts(r.b,"A (người không muốn tặng)")}</select>
+    <span class="t">mà đổi sang tặng</span><select aria-label="Người được chỉ định" data-rf="c">${opts(r.c,"B (người được chỉ định)")}</select>`
+    :`<span class="t">không được bốc</span><select aria-label="Người bị loại" data-rf="b">${opts(r.b,"Người bị loại")}</select>`}
     <button class="x" data-rdel="${r.id}">Xóa</button>
-    <label class="chk" style="grid-column:1/-1"><input type="checkbox" data-rf="both"${r.both?" checked":""}> Áp dụng cả chiều ngược lại</label></div>`).join("")
-    ||'<p class="sub">Chưa có quy tắc nào.</p>';
+    ${swap?"":`<label class="chk" style="flex:1 1 100%"><input type="checkbox" data-rf="both"${r.both?" checked":""}> Áp dụng cả chiều ngược lại</label>`}</div>`;
+  }).join("")||'<p class="sub">Chưa có quy tắc nào.</p>';
 }
 $("people").addEventListener("input",e=>{const row=e.target.closest("[data-id]");if(!row)return;S.people.find(p=>p.id===row.dataset.id)[e.target.dataset.f]=e.target.value;save();});
 $("people").addEventListener("focusout",renderRules);
-$("people").addEventListener("click",e=>{const id=e.target.dataset.del;if(!id)return;S.people=S.people.filter(p=>p.id!==id);S.rules=S.rules.filter(r=>r.a!==id&&r.b!==id);save();render();});
+$("people").addEventListener("click",e=>{const id=e.target.dataset.del;if(!id)return;S.people=S.people.filter(p=>p.id!==id);S.rules=S.rules.filter(r=>r.a!==id&&r.b!==id&&r.c!==id);save();render();});
 $("addP").onclick=()=>{S.people.push({id:uid(),name:"",email:""});save();render();};
-$("addR").onclick=()=>{S.rules.push({id:uid(),a:"",b:"",both:true});save();render();};
+$("addR").onclick=()=>{S.rules.push({id:uid(),type:"avoid",a:"",b:"",both:true});save();renderRules();};
+$("addS").onclick=()=>{S.rules.push({id:uid(),type:"swap",a:"",b:"",c:""});save();renderRules();};
 $("rules").addEventListener("change",e=>{const row=e.target.closest("[data-rid]");if(!row)return;const r=S.rules.find(x=>x.id===row.dataset.rid),f=e.target.dataset.rf;r[f]=f==="both"?e.target.checked:e.target.value;save();});
-$("rules").addEventListener("click",e=>{const id=e.target.dataset.rdel;if(!id)return;S.rules=S.rules.filter(r=>r.id!==id);save();render();});
-["ev","bud","dt","sid","tid","pk"].forEach(k=>$(k).addEventListener("input",e=>{S[k]=e.target.value;save();}));
+$("rules").addEventListener("click",e=>{const id=e.target.dataset.rdel;if(!id)return;S.rules=S.rules.filter(r=>r.id!==id);save();renderRules();});
+["ev","dt","sid","tid","pk"].forEach(k=>$(k).addEventListener("input",e=>{S[k]=e.target.value;save();}));
 
 function rnd(n){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n;}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
 
-/* Bốc thăm: quay lui ngẫu nhiên. Loại: tự bốc mình, cặp đã bị admin loại trừ, cặp tặng nhau (A→B và B→A). */
-function draw(ids,rules){
-  const ban=new Set();
-  rules.forEach(r=>{ban.add(r.a+">"+r.b);if(r.both)ban.add(r.b+">"+r.a);});
-  const give={},taken=new Set(),order=shuffle([...ids]);let steps=0;
+/* Bốc thăm: cố định các cặp "đổi người nhận" trước, rồi quay lui ngẫu nhiên cho những người còn lại.
+   Loại: tự bốc mình, cặp bị admin loại trừ, cặp tặng nhau (A→B và B→A). */
+function draw(ids,avoid,forced){
+  const ban=new Set(),give={},taken=new Set();
+  avoid.forEach(r=>{ban.add(r.a+">"+r.b);if(r.both)ban.add(r.b+">"+r.a);});
+  for(const [g,r] of Object.entries(forced)){
+    if(ban.has(g+">"+r))return{error:"Một quy tắc chỉ định đang mâu thuẫn với quy tắc không được bốc."};
+    if(taken.has(r))return{error:"Có hai người cùng được chỉ định tặng cho một người."};
+    if(forced[r]===g)return{error:"Hai người được chỉ định tặng quà cho nhau. Hãy sửa lại một trong hai quy tắc."};
+    give[g]=r;taken.add(r);
+  }
+  const order=shuffle(ids.filter(i=>!(i in give)));let steps=0;
   const ok=(g,r)=>g!==r&&!taken.has(r)&&!ban.has(g+">"+r)&&give[r]!==g;
   function dfs(i){
     if(i===order.length)return true;
@@ -145,7 +157,7 @@ function draw(ids,rules){
     }
     return false;
   }
-  return dfs(0)?give:null;
+  return dfs(0)?{give}:{error:"Không tìm được cách bốc thăm thỏa mọi quy tắc. Hãy bớt quy tắc hoặc thêm người tham gia."};
 }
 
 function say(html,err){$("out").innerHTML=`<div class="msg${err?" err":""}">${html}</div>`;}
@@ -161,9 +173,15 @@ $("go").onclick=async()=>{
     if(P.some(p=>!/^\S+@\S+\.\S+$/.test(p.email)))return say("Có email trống hoặc sai định dạng.",1);
     if(!S.sid||!S.tid||!S.pk)return say("Chưa nhập đủ Service ID, Template ID và Public Key của EmailJS. Bạn có thể bật chế độ thử để kiểm tra trước.",1);
   }
-  const rules=S.rules.filter(r=>r.a&&r.b&&r.a!==r.b);
-  const give=draw(P.map(p=>p.id),rules);
-  if(!give)return say("Không tìm được cách bốc thăm thỏa mọi quy tắc. Hãy bớt quy tắc loại trừ hoặc thêm người tham gia.",1);
+  const avoid=[],forced={};
+  for(const r of S.rules){
+    if(r.type==="swap"){
+      if(r.a&&r.c&&r.a!==r.c){if(r.a in forced)return say("Một người đang bị chỉ định đổi người nhận nhiều hơn một lần.",1);forced[r.a]=r.c;if(r.b&&r.b!==r.a)avoid.push({a:r.a,b:r.b,both:false});}
+    }else if(r.a&&r.b&&r.a!==r.b)avoid.push({a:r.a,b:r.b,both:!!r.both});
+  }
+  const res=draw(P.map(p=>p.id),avoid,forced);
+  if(res.error)return say(res.error,1);
+  const give=res.give;
   const by=Object.fromEntries(P.map(p=>[p.id,p]));
   const btn=$("go");btn.disabled=true;
   if(test){
@@ -176,7 +194,7 @@ $("go").onclick=async()=>{
   for(const p of P){
     const el=$("s-"+p.id).lastChild;el.textContent="Đang gửi";
     try{
-      await emailjs.send(S.sid,S.tid,{to_name:p.name,to_email:p.email,giftee_name:by[give[p.id]].name,event_name:S.ev||"Secret Santa",budget:S.bud||"Không giới hạn",event_date:S.dt||"Sẽ thông báo sau"});
+      await emailjs.send(S.sid,S.tid,{to_name:p.name,to_email:p.email,giftee_name:by[give[p.id]].name,event_name:S.ev||"Secret Santa",event_date:S.dt||"Sẽ thông báo sau"});
       el.textContent="Đã gửi";el.className="ok";
     }catch(err){fail++;el.textContent="Lỗi: "+((err&&err.text)||"không gửi được");el.className="bad";}
     await sleep(600);
