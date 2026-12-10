@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Secret Santa – Bốc thăm tặng quà</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Bốc thăm Secret Santa ngẫu nhiên, loại trừ bốc trúng chính mình, tránh cặp tặng nhau, gửi email riêng cho từng người.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎅</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f7f4;--card:#fff;--ink:#14261f;--mut:#5b6e65;--line:#d5e0d9;--spruce:#1f4d3a;--berry:#b3243b;--berry-ink:#fff;--ok:#1f7a4d;--bad:#b3243b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1a15;--card:#15251e;--ink:#e8f0ec;--mut:#93a89d;--line:#2a4035;--spruce:#6fcf9b;--berry:#e0566d;--berry-ink:#1a0a0e;--ok:#6fcf9b;--bad:#ff8097}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+main{max-width:760px;margin:0 auto;padding:28px 18px 64px}
+h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.05;margin:0 0 6px;font-weight:800;letter-spacing:-.02em}
+h1 span{color:var(--berry)}
+.lead{color:var(--mut);margin:0 0 28px;max-width:60ch}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin:0 0 18px}
+h2{font-size:1.1rem;margin:0 0 4px}
+.sub{color:var(--mut);font-size:.9rem;margin:0 0 14px}
+.admin{border-left:5px solid var(--berry)}
+label{display:block;font-size:.85rem;color:var(--mut);margin:0 0 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-width:0}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--berry);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 1.3fr auto;gap:8px;margin:0 0 8px;align-items:center}
+.rule{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px;padding-bottom:12px;border-bottom:1px dashed var(--line)}.rule select{flex:1 1 140px;width:auto}.rule .t{color:var(--mut);font-size:.9rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+button{font:inherit;font-weight:700;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:9px 14px;cursor:pointer}
+button.main{background:var(--berry);color:var(--berry-ink);border-color:var(--berry);padding:13px 20px;font-size:1.05rem}
+button.x{padding:6px 10px;color:var(--mut)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.chk{display:flex;gap:6px;align-items:center;font-size:.85rem;color:var(--mut);margin:0;white-space:nowrap}
+.chk input{width:auto}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.msg{margin:12px 0 0;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:.92rem}
+.msg.err{border-color:var(--bad);color:var(--bad)}
+ul.res{list-style:none;margin:12px 0 0;padding:0}
+ul.res li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+details summary{cursor:pointer;font-weight:700}
+code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:.85em}
+@media(max-width:560px){.row{grid-template-columns:1fr auto}.row input:nth-child(2){grid-column:1/-1;order:3}}
+</style>
+</head>
+<body>
+<main>
+<h1>Secret <span>Santa</span></h1>
+<p class="lead">Bốc thăm ngẫu nhiên ngay trên trình duyệt. Không ai bốc trúng chính mình, không có hai người tặng quà cho nhau, và mỗi người nhận một email riêng cho biết mình là Santa của ai.</p>
+
+<section>
+  <h2>1. Người tham gia</h2>
+  <p class="sub">Tối thiểu 3 người. Tên không được trùng nhau.</p>
+  <div id="people"></div>
+  <button id="addP">Thêm người</button>
+  <div class="grid" style="margin-top:16px">
+    <div><label for="ev">Tên sự kiện</label><input id="ev" placeholder="Secret Santa 2026"></div>
+    <div><label for="dt">Ngày trao quà</label><input id="dt" placeholder="24/12/2026"></div>
+  </div>
+</section>
+
+<section class="admin">
+  <h2>2. Quản trị viên: loại trừ đặc biệt</h2>
+  <p class="sub"><b>Không được bốc</b>: loại một cặp ra khỏi lần bốc (ví dụ vợ chồng, đã tặng năm ngoái). <b>Đổi người nhận</b>: một người không muốn tặng quà cho A và được chỉ định sang B. Cặp đã chỉ định được cố định trước, rồi hai người này được loại ra khỏi phần bốc ngẫu nhiên của những người còn lại.</p>
+  <div id="rules"></div>
+  <button id="addR">Thêm quy tắc không được bốc</button> <button id="addS">Thêm quy tắc đổi người nhận</button>
+</section>
+
+<section>
+  <h2>3. Cấu hình gửi email</h2>
+  <p class="sub">Trang web chạy tĩnh trên GitHub Pages nên dùng <a href="https://www.emailjs.com" target="_blank" rel="noopener">EmailJS</a> để gửi mail (gói miễn phí). Xem hướng dẫn trong README.</p>
+  <div class="grid">
+    <div><label for="sid">Service ID</label><input id="sid" autocomplete="off"></div>
+    <div><label for="tid">Template ID</label><input id="tid" autocomplete="off"></div>
+    <div><label for="pk">Public Key</label><input id="pk" autocomplete="off"></div>
+  </div>
+  <p class="chk" style="margin-top:12px"><input type="checkbox" id="test"><label for="test" style="margin:0;white-space:normal">Chế độ thử: không gửi email, hiển thị kết quả trên màn hình (chỉ dùng để kiểm tra)</label></p>
+</section>
+
+<section>
+  <h2>4. Bốc thăm và gửi</h2>
+  <p class="sub">Kết quả không hiển thị trên màn hình, kể cả với quản trị viên. Mỗi người chỉ biết người mình tặng qua email.</p>
+  <button class="main" id="go">Bốc thăm và gửi email</button>
+  <div id="out"></div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const KEY="secret-santa-v1";
+let S={people:[{id:uid(),name:"",email:""},{id:uid(),name:"",email:""},{id:uid(),name:"",email:""}],rules:[],ev:"",dt:"",sid:"",tid:"",pk:""};
+
+try{const d=JSON.parse(localStorage.getItem(KEY)||"null");if(d&&d.people)S=d;}catch(e){}
+S.rules=S.rules||[];
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+
+function render(){
+  $("people").innerHTML=S.people.map(p=>`<div class="row" data-id="${p.id}">
+    <input aria-label="Tên" placeholder="Tên" value="${esc(p.name)}" data-f="name">
+    <input aria-label="Email" type="email" placeholder="email@vidu.com" value="${esc(p.email)}" data-f="email">
+    <button class="x" data-del="${p.id}" aria-label="Xóa">Xóa</button></div>`).join("");
+  renderRules();
+  ["ev","dt","sid","tid","pk"].forEach(k=>$(k).value=S[k]||"");
+}
+function renderRules(){
+  const opts=(sel,blank)=>`<option value="">${blank}</option>`+S.people.filter(p=>p.name.trim()).map(p=>`<option value="${p.id}"${p.id===sel?" selected":""}>${esc(p.name)}</option>`).join("");
+  $("rules").innerHTML=S.rules.map(r=>{
+    const swap=r.type==="swap";
+    return `<div class="rule" data-rid="${r.id}">
+    <select aria-label="Người tặng" data-rf="a">${opts(r.a,"Người tặng")}</select>
+    ${swap?`<span class="t">không tặng</span><select aria-label="Người không muốn tặng" data-rf="b">${opts(r.b,"A (người không muốn tặng)")}</select>
+    <span class="t">mà đổi sang tặng</span><select aria-label="Người được chỉ định" data-rf="c">${opts(r.c,"B (người được chỉ định)")}</select>`
+    :`<span class="t">không được bốc</span><select aria-label="Người bị loại" data-rf="b">${opts(r.b,"Người bị loại")}</select>`}
+    <button class="x" data-rdel="${r.id}">Xóa</button>
+    ${swap?"":`<label class="chk" style="flex:1 1 100%"><input type="checkbox" data-rf="both"${r.both?" checked":""}> Áp dụng cả chiều ngược lại</label>`}</div>`;
+  }).join("")||'<p class="sub">Chưa có quy tắc nào.</p>';
+}
+$("people").addEventListener("input",e=>{const row=e.target.closest("[data-id]");if(!row)return;S.people.find(p=>p.id===row.dataset.id)[e.target.dataset.f]=e.target.value;save();});
+$("people").addEventListener("focusout",renderRules);
+$("people").addEventListener("click",e=>{const id=e.target.dataset.del;if(!id)return;S.people=S.people.filter(p=>p.id!==id);S.rules=S.rules.filter(r=>r.a!==id&&r.b!==id&&r.c!==id);save();render();});
+$("addP").onclick=()=>{S.people.push({id:uid(),name:"",email:""});save();render();};
+$("addR").onclick=()=>{S.rules.push({id:uid(),type:"avoid",a:"",b:"",both:true});save();renderRules();};
+$("addS").onclick=()=>{S.rules.push({id:uid(),type:"swap",a:"",b:"",c:""});save();renderRules();};
+$("rules").addEventListener("change",e=>{const row=e.target.closest("[data-rid]");if(!row)return;const r=S.rules.find(x=>x.id===row.dataset.rid),f=e.target.dataset.rf;r[f]=f==="both"?e.target.checked:e.target.value;save();});
+$("rules").addEventListener("click",e=>{const id=e.target.dataset.rdel;if(!id)return;S.rules=S.rules.filter(r=>r.id!==id);save();renderRules();});
+["ev","dt","sid","tid","pk"].forEach(k=>$(k).addEventListener("input",e=>{S[k]=e.target.value;save();}));
+
+function rnd(n){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n;}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
+
+/* Bốc thăm: cố định các cặp "đổi người nhận" trước, rồi quay lui ngẫu nhiên cho những người còn lại.
+   Loại: tự bốc mình, cặp bị admin loại trừ, cặp tặng nhau (A→B và B→A). */
+function draw(ids,avoid,forced){
+  const ban=new Set(),give={},taken=new Set();
+  avoid.forEach(r=>{ban.add(r.a+">"+r.b);if(r.both)ban.add(r.b+">"+r.a);});
+  for(const [g,r] of Object.entries(forced)){
+    if(ban.has(g+">"+r))return{error:"Một quy tắc chỉ định đang mâu thuẫn với quy tắc không được bốc."};
+    if(taken.has(r))return{error:"Có hai người cùng được chỉ định tặng cho một người."};
+    if(forced[r]===g)return{error:"Hai người được chỉ định tặng quà cho nhau. Hãy sửa lại một trong hai quy tắc."};
+    give[g]=r;taken.add(r);
+  }
+  const order=shuffle(ids.filter(i=>!(i in give)));let steps=0;
+  const ok=(g,r)=>g!==r&&!taken.has(r)&&!ban.has(g+">"+r)&&give[r]!==g;
+  function dfs(i){
+    if(i===order.length)return true;
+    if(++steps>300000)return false;
+    const g=order[i];
+    for(const r of shuffle([...ids])){
+      if(!ok(g,r))continue;
+      give[g]=r;taken.add(r);
+      if(dfs(i+1))return true;
+      delete give[g];taken.delete(r);
+    }
+    return false;
+  }
+  return dfs(0)?{give}:{error:"Không tìm được cách bốc thăm thỏa mọi quy tắc. Hãy bớt quy tắc hoặc thêm người tham gia."};
+}
+
+function say(html,err){$("out").innerHTML=`<div class="msg${err?" err":""}">${html}</div>`;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+$("go").onclick=async()=>{
+  const P=S.people.map(p=>({...p,name:p.name.trim(),email:p.email.trim()}));
+  const test=$("test").checked;
+  if(P.length<3)return say("Cần ít nhất 3 người để bốc thăm mà không có cặp tặng nhau.",1);
+  if(P.some(p=>!p.name))return say("Có người chưa nhập tên.",1);
+  if(new Set(P.map(p=>p.name.toLowerCase())).size!==P.length)return say("Có tên bị trùng. Hãy đặt tên khác nhau cho từng người.",1);
+  if(!test){
+    if(P.some(p=>!/^\S+@\S+\.\S+$/.test(p.email)))return say("Có email trống hoặc sai định dạng.",1);
+    if(!S.sid||!S.tid||!S.pk)return say("Chưa nhập đủ Service ID, Template ID và Public Key của EmailJS. Bạn có thể bật chế độ thử để kiểm tra trước.",1);
+  }
+  const avoid=[],forced={};
+  for(const r of S.rules){
+    if(r.type==="swap"){
+      if(r.a&&r.c&&r.a!==r.c){if(r.a in forced)return say("Một người đang bị chỉ định đổi người nhận nhiều hơn một lần.",1);forced[r.a]=r.c;if(r.b&&r.b!==r.a)avoid.push({a:r.a,b:r.b,both:false});}
+    }else if(r.a&&r.b&&r.a!==r.b)avoid.push({a:r.a,b:r.b,both:!!r.both});
+  }
+  const res=draw(P.map(p=>p.id),avoid,forced);
+  if(res.error)return say(res.error,1);
+  const give=res.give;
+  const by=Object.fromEntries(P.map(p=>[p.id,p]));
+  const btn=$("go");btn.disabled=true;
+  if(test){
+    $("out").innerHTML='<ul class="res">'+P.map(p=>`<li><span>${esc(p.name)} tặng quà cho</span><b>${esc(by[give[p.id]].name)}</b></li>`).join("")+"</ul>";
+    btn.disabled=false;return;
+  }
+  emailjs.init({publicKey:S.pk});
+  $("out").innerHTML='<ul class="res" id="st">'+P.map(p=>`<li id="s-${p.id}"><span>${esc(p.name)} (${esc(p.email)})</span><span>Đang chờ</span></li>`).join("")+"</ul>";
+  let fail=0;
+  for(const p of P){
+    const el=$("s-"+p.id).lastChild;el.textContent="Đang gửi";
+    try{
+      await emailjs.send(S.sid,S.tid,{to_name:p.name,to_email:p.email,giftee_name:by[give[p.id]].name,event_name:S.ev||"Secret Santa",event_date:S.dt||"Sẽ thông báo sau"});
+      el.textContent="Đã gửi";el.className="ok";
+    }catch(err){fail++;el.textContent="Lỗi: "+((err&&err.text)||"không gửi được");el.className="bad";}
+    await sleep(600);
+  }
+  $("out").insertAdjacentHTML("beforeend",`<div class="msg${fail?" err":""}">${fail?`Có ${fail} email gửi lỗi. Kết quả bốc thăm không được lưu lại, nên hãy kiểm tra cấu hình EmailJS rồi bốc lại từ đầu.`:"Đã gửi xong cho tất cả mọi người. Kết quả không được lưu ở bất kỳ đâu."}</div>`);
+  btn.disabled=false;
+};
+render();
+</script>
+</body>
+</html>
