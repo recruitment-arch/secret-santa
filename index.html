@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Secret Santa – Vòng quay bí mật 🎅</title>
+<style>
+:root{--bg:#fff4ea;--card:#fff;--ink:#3b1f22;--mut:#8b6468;--red:#d62839;--grn:#1f7a4d;--line:#f3d8cc;--in:#fff8f3;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#1c0f14;--card:#2a1820;--ink:#ffeede;--mut:#cfaaa3;--grn:#4cc38a;--line:#4b2b35;--in:#201118;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;line-height:1.5}
+.wrap{max-width:520px;margin:0 auto;padding:20px 16px 40px;position:relative;z-index:1}
+.card{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:22px 18px;box-shadow:0 8px 28px rgba(214,40,57,.12)}
+.c{text-align:center}
+h1{font-size:1.5rem;margin:.2em 0 .4em;color:var(--red)}
+p{color:var(--mut);margin:.4em 0 1em}
+.big{font-size:3rem;line-height:1}
+label{display:block;font-weight:700;margin:12px 0 4px}
+input,textarea{width:100%;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--in);color:var(--ink);font:inherit}
+.btn{display:block;width:100%;margin:14px 0 6px;padding:14px;border:0;border-radius:16px;background:linear-gradient(135deg,#e53947,#c21d2f);color:#fff;font:inherit;font-weight:800;font-size:1.1rem;cursor:pointer;box-shadow:0 5px 0 #8f1020}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #8f1020}
+.btn:disabled{opacity:.6;cursor:wait}
+.pulse:not(:disabled){animation:pl 1.6s infinite}
+@keyframes pl{50%{transform:scale(1.03)}}
+.ghost{background:none;border:2px dashed var(--line);color:var(--mut);border-radius:14px;padding:9px 14px;font:inherit;cursor:pointer;margin-top:14px}
+.lnk{display:inline-block;margin-top:8px;color:var(--grn);font-weight:700}
+.err{color:var(--red);font-weight:700;min-height:1.2em}
+.row{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 0;border-bottom:1px dashed var(--line)}
+.row button{border:0;border-radius:10px;background:var(--grn);color:#fff;padding:8px 12px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+.wheel{position:relative;width:min(86vw,340px);margin:10px auto}
+.wheel canvas{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 10px rgba(0,0,0,.2))}
+.ptr{position:absolute;left:50%;top:-14px;transform:translateX(-50%);font-size:2rem;color:var(--red);z-index:2;text-shadow:0 2px 0 #fff}
+.res .in{animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+.res .nm{font-size:2rem;font-weight:900;color:var(--grn);margin:4px 0;word-break:break-word}
+.gift{font-size:3rem}
+@keyframes pop{from{transform:scale(.3);opacity:0}}
+#snow,#fx{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+#fx{z-index:5}
+#snow span,#fx span{position:absolute;top:-10vh;animation:fall var(--d) linear var(--w) infinite}
+#fx span{animation-iteration-count:1;animation-fill-mode:forwards}
+#snow span{opacity:.5}
+@keyframes fall{to{transform:translateY(115vh) rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#snow{display:none}.pulse{animation:none}}
+</style>
+</head>
+<body>
+<div id="snow"></div><div id="fx"></div>
+<div class="wrap"><div id="app"></div></div>
+<script>
+const $=s=>document.querySelector(s),app=$('#app'),view=h=>{app.innerHTML=h};
+const rand=n=>Math.floor(Math.random()*n),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Math.random().toString(36).slice(2,8);
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const err=m=>{const e=$('#err');if(e)e.textContent=m};
+
+// Đóng gói / mở gói dữ liệu trong link (base64 url-safe, đảo ngược để không đọc được bằng mắt thường)
+const pack=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/=+$/,'').replace(/\+/g,'-').replace(/\//g,'_').split('').reverse().join('');
+const unpack=s=>{try{let b=s.split('').reverse().join('').replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';return JSON.parse(decodeURIComponent(escape(atob(b))))}catch(e){return null}};
+
+// Bốc thăm: không ai trúng chính mình, không có cặp A→B và B→A
+function draw(n){for(let t=0;t<20000;t++){const p=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=rand(i+1);[p[i],p[j]]=[p[j],p[i]]}if(p.every((v,i)=>v!==i&&p[v]!==i))return p}return null}
+
+async function copy(t){try{await navigator.clipboard.writeText(t);return 1}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();let ok=0;try{ok=document.execCommand('copy')}catch(x){}a.remove();return ok}}
+const flash=(b,t)=>{const o=b.textContent;b.textContent=t;setTimeout(()=>b.textContent=o,1600)};
+
+function party(){const f=$('#fx'),E=['🎉','🎁','⭐','❄️','🎄','✨','🍬'];for(let i=0;i<40;i++){const s=document.createElement('span');s.textContent=E[rand(E.length)];s.style.cssText='left:'+rand(96)+'vw;font-size:'+(18+rand(18))+'px;--d:'+(2.4+Math.random()*2.2)+'s;--w:'+(Math.random()*.8)+'s';f.appendChild(s)}setTimeout(()=>f.innerHTML='',5500)}
+(function(){const s=$('#snow');for(let i=0;i<16;i++){const e=document.createElement('span');e.textContent='❄';e.style.cssText='left:'+rand(98)+'vw;font-size:'+(12+rand(14))+'px;--d:'+(9+rand(9))+'s;--w:-'+rand(14)+'s';s.appendChild(e)}})();
+
+function welcome(){view(`<div class="card c"><div class="big">🎄🎅🎁</div><h1>Chào mừng đến Secret Santa!</h1><p>Phép màu sắp xảy ra rồi đó! ✨ Hãy mở <b>link riêng</b> mà người tổ chức đã gửi cho bạn, rồi bấm quay để biết mình sẽ làm ông già Noel của ai nhé!</p><a class="lnk" href="#host">🧑‍🎄 Mình là người tổ chức</a></div>`)}
+function oops(){view(`<div class="card c"><div class="big">🙈</div><h1>Ối, link này chưa đúng rồi!</h1><p>Mỗi người có một link riêng. Hãy kiểm tra lại tin nhắn từ người tổ chức, copy đủ cả link và bấm đúng link của bạn nha! 🎅</p></div>`)}
+
+// ===== NGƯỜI TỔ CHỨC =====
+function host(){
+  let sv=null;try{sv=JSON.parse(ls.get('ss-host')||'null')}catch(e){}
+  if(sv&&sv.links)return links(sv);
+  setup();
+}
+function setup(){
+  view(`<div class="card"><h1>🎅 Tạo vòng quay Secret Santa</h1><p>Nhập tên mọi người (mỗi dòng một tên, ít nhất 3 người). Hệ thống sẽ bốc thăm bí mật: không ai trúng chính mình và không có cặp tặng qua tặng lại! 🎲</p><label for="ttl">Tên cuộc vui</label><input id="ttl" value="Secret Santa 2026" maxlength="40"><label for="nm">Danh sách các Santa</label><textarea id="nm" rows="8" placeholder="An&#10;Bình&#10;Chi&#10;Dũng"></textarea><div id="err" class="err"></div><button class="btn" id="go">🎲 Bốc thăm &amp; tạo link!</button></div>`);
+  $('#go').onclick=()=>{
+    const names=[...new Set($('#nm').value.split('\n').map(s=>s.trim()).filter(Boolean))];
+    if(names.length<3)return err('Cần ít nhất 3 người để cuộc vui bắt đầu nha! 🎉');
+    if(names.length>40)return err('Tối đa 40 người thôi nha! 🎄');
+    const p=draw(names.length),title=$('#ttl').value.trim()||'Secret Santa',id=uid();
+    const sv={title,names,links:names.map((_,i)=>pack({i:id,t:title,n:names,m:i,o:p[i]}))};
+    ls.set('ss-host',JSON.stringify(sv));
+    links(sv);
+  };
+}
+function links(sv){
+  view(`<div class="card"><h1>🎉 Vòng quay đã sẵn sàng!</h1><p>Bốc thăm xong rồi, ai cũng có đối tượng bí mật! 🎁 Hãy gửi mỗi người <b>đúng link riêng</b> của họ (bấm nút để copy lời mời). Đừng mở link của người khác nha, kẻo lộ bí mật! 🤫</p><button class="btn" id="all">📨 Copy lời mời cho tất cả</button><div id="rows"></div><button class="ghost" id="rs">🔄 Làm lại từ đầu</button></div>`);
+  const base=location.href.split('#')[0];
+  const msg=i=>`🎅🎁 ${sv.names[i]} ơi, ${sv.title} đã sẵn sàng!\nVòng quay may mắn đang chờ bạn bấm đó, xem mình sẽ là Santa bí mật của ai nè! ✨\n👉 Link riêng của bạn: ${base}#s=${sv.links[i]}\n🤫 Chỉ mở link của mình thôi nha, giữ bí mật tới ngày trao quà! 🎄`;
+  sv.names.forEach((n,i)=>{const r=document.createElement('div');r.className='row';const s=document.createElement('span');s.textContent='🎅 '+n;const b=document.createElement('button');b.textContent='📋 Copy lời mời';b.onclick=async()=>flash(b,(await copy(msg(i)))?'✅ Đã copy!':'😢 Copy lỗi');r.append(s,b);$('#rows').appendChild(r)});
+  $('#all').onclick=async e=>flash(e.target,(await copy(sv.names.map((_,i)=>msg(i)).join('\n\n———\n\n')))?'✅ Đã copy hết rồi!':'😢 Copy lỗi');
+  let s=0;const b=$('#rs');b.onclick=()=>{if(!s){s=1;b.textContent='⚠️ Chắc chưa? Bấm lần nữa để xóa hết và làm lại';return}ls.set('ss-host','null');setup()};
+}
+
+// ===== NGƯỜI CHƠI =====
+function play(raw){
+  const P=unpack(raw);
+  if(!P||!Array.isArray(P.n)||P.n.length<3||!Number.isInteger(P.m)||!Number.isInteger(P.o)||P.m===P.o||!P.n[P.m]||!P.n[P.o])return oops();
+  const me=P.m,to=P.o,ids=P.n.map((_,i)=>i).filter(i=>i!==me),labels=ids.map(i=>P.n[i]),n=labels.length,k=ids.indexOf(to),A=2*Math.PI/n,key='ss-'+P.i+'-'+me;
+  let seen=ls.get(key)==='1',rot=seen?-Math.PI/2-(k+.5)*A:Math.random()*6.28,busy=false;
+  view(`<div class="card c"><div class="big">🎅</div><h1>Ho ho ho, ${esc(P.n[me])}!</h1><p id="sub"></p><div class="wheel"><div class="ptr">▼</div><canvas id="cv" width="340" height="340"></canvas></div><button class="btn pulse" id="sp"></button><div id="res" class="res"></div></div>`);
+  const cv=$('#cv'),x=cv.getContext('2d'),cols=['#d62839','#1f7a4d','#f2a900','#2b6cb0','#e0568b','#7a3ea1'];
+  function paint(){
+    const c=170,r=164;x.clearRect(0,0,340,340);
+    labels.forEach((l,i)=>{let q=i%6;if(i===n-1&&q===0&&n>1)q=3;const st=rot+i*A;
+      x.beginPath();x.moveTo(c,c);x.arc(c,c,r,st,st+A);x.closePath();x.fillStyle=cols[q];x.fill();x.strokeStyle='#fff';x.lineWidth=3;x.stroke();
+      x.save();x.translate(c,c);x.rotate(st+A/2);x.textAlign='right';x.textBaseline='middle';x.fillStyle=q===2?'#3b1f22':'#fff';
+      x.font='bold '+Math.max(11,Math.min(18,230/n+4))+'px system-ui,sans-serif';x.fillText(l.length>13?l.slice(0,12)+'…':l,r-14,0);x.restore()});
+    x.beginPath();x.arc(c,c,30,0,7);x.fillStyle='#fff';x.fill();x.lineWidth=4;x.strokeStyle='#d62839';x.stroke();
+    x.font='28px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('🎁',c,c+2);
+  }
+  function texts(){
+    $('#sub').textContent=seen?'Bạn đã bốc rồi nè! Cứ bấm quay lại thoải mái, kết quả luôn là của bạn thôi ✨':'Bấm quay để khám phá bạn sẽ gửi quà cho ai nào! Hồi hộp quá đi! 🥳';
+    $('#sp').textContent=seen?'🔁 Xem lại kết quả của mình':'🎡 QUAY NGAY!';
+  }
+  function show(){$('#res').innerHTML=`<div class="in"><div class="gift">🎁</div><div>Bạn là Santa bí mật của</div><div class="nm">${esc(P.n[to])}</div><p>Hãy chuẩn bị một món quà thật bất ngờ cho bạn ấy nhé! Giữ kín bí mật tới ngày trao quà nha 🤫🎄</p></div>`;party()}
+  paint();texts();if(seen)show();
+  $('#sp').onclick=()=>{
+    if(busy)return;busy=true;$('#sp').disabled=true;$('#res').innerHTML='';$('#sub').textContent='Vòng quay đang chạy… hồi hộp chưa! 🥁';
+    const T=2*Math.PI,tgt=-Math.PI/2-(k+.5+(Math.random()-.5)*.6)*A,cur=((rot%T)+T)%T,
+      end=rot+((((tgt-cur)%T)+T)%T)+T*(5+rand(3)),st=rot,t0=performance.now(),dur=5200;
+    const f=now=>{const p=Math.min(1,(now-t0)/dur);rot=st+(end-st)*(1-Math.pow(1-p,4));paint();
+      if(p<1)requestAnimationFrame(f);else{busy=false;$('#sp').disabled=false;seen=true;ls.set(key,'1');texts();show()}};
+    requestAnimationFrame(f);
+  };
+}
+
+function route(){
+  const h=location.hash.slice(1);
+  if(h.startsWith('s='))return play(h.slice(2));
+  if(h==='host')return host();
+  welcome();
+}
+addEventListener('hashchange',route);route();
+</script>
+</body>
+</html>
