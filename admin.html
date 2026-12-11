@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🎅 Admin – Tạo vòng quay Secret Santa</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="big">🎅🧝‍♀️🎄</div>
+  <h1>Xưởng của Ông Già Noel</h1>
+  <p class="sub">Chỉ cần vài cú click là cả hội có vòng quay bí mật xịn xò! Bạn (người tổ chức) cũng không biết ai tặng ai đâu, vẫn được chơi như mọi người. 🤫</p>
+
+  <div class="card">
+    <label for="t">🎄 Tên sự kiện</label><input id="t" value="Secret Santa 2026 🎄">
+    <label for="nt">🎁 Lời nhắn hiện trên trang (ngân sách, ngày trao quà…)</label><input id="nt" value="💰 Ngân sách 200.000đ • 📅 Trao quà ngày 24/12 – cả nhà nhớ đến nha!">
+    <label for="pl">🔑 Số chữ số mã PIN riêng mỗi người (0 = không dùng PIN)</label><input id="pl" type="number" min="0" max="8" value="4">
+    <label for="ls">👥 Danh sách tên – mỗi dòng 1 người (tối thiểu 3)</label>
+    <textarea id="ls" rows="10" placeholder="Nguyễn Văn An&#10;Trần Thị Bình&#10;Lê Minh Châu&#10;…"></textarea>
+    <p class="err" id="m"></p>
+    <div class="center"><button id="gen">✨ TẠO VÒNG QUAY BÍ MẬT!</button></div>
+  </div>
+
+  <div id="out" class="hide">
+    <div class="card">
+      <h2>🎁 Bước 1: Tải file data.js</h2>
+      <p>Tải về và <b>ghi đè</b> file <code>data.js</code> trong repo GitHub (không mở file này ra xem – chỉ là dữ liệu đã khoá).</p>
+      <div class="center"><button id="dl" class="alt">⬇️ Tải data.js</button></div>
+    </div>
+    <div class="card">
+      <h2>📣 Bước 2: Gửi 1 tin nhắn cho cả nhóm</h2>
+      <textarea id="inv" rows="9"></textarea>
+      <div class="center" style="margin-top:10px"><button class="sm" id="ci">📋 Copy tin nhắn</button></div>
+    </div>
+    <div class="card" id="pinCard">
+      <h2>🔑 Bước 3: Gửi riêng mã PIN cho từng người</h2>
+      <p>Mã PIN giúp không ai bốc hộ người khác được. Bấm Copy rồi dán gửi riêng cho từng bạn.</p>
+      <table id="tb"></table>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const enc=new TextEncoder(),b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
+const norm=s=>s.trim().toLowerCase().normalize('NFC');
+async function mkKey(name,pin,salt){const m=await crypto.subtle.importKey('raw',enc.encode(norm(name)+'|'+pin),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt'])}
+async function seal(name,pin,target){const s=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await mkKey(name,pin,s),enc.encode(target));return{n:name,s:b64(s),i:b64(iv),c:b64(ct)}}
+
+/* Hoán vị ngẫu nhiên: không ai bốc trúng mình, không có cặp 2 người tặng nhau */
+function draw(n){
+  const r=()=>crypto.getRandomValues(new Uint32Array(1))[0]/2**32;
+  for(;;){const p=[...Array(n).keys()];
+    for(let i=n-1;i>0;i--){const j=Math.floor(r()*(i+1));[p[i],p[j]]=[p[j],p[i]]}
+    if(p.every((v,i)=>v!==i&&p[v]!==i))return p}
+}
+
+$('gen').onclick=async()=>{
+  const m=t=>$('m').textContent=t,names=$('ls').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  if(names.length<3)return m('Cần ít nhất 3 người để chơi nha! 👥');
+  if(new Set(names.map(norm)).size!==names.length)return m('Có tên bị trùng! Hãy thêm chữ để phân biệt (vd: "Minh A", "Minh B") 🙏');
+  const pl=Math.max(0,Math.min(8,+$('pl').value|0));m('⏳ Ông già Noel đang xáo bài…');
+  const p=draw(names.length),
+    pins=names.map(()=>pl?Array.from(crypto.getRandomValues(new Uint8Array(pl)),v=>v%10).join(''):''),
+    list=await Promise.all(names.map((n,i)=>seal(n,pins[i],names[p[i]])));
+  const js='window.SANTA='+JSON.stringify({pin:pl,title:$('t').value,note:$('nt').value,list})+';';
+  m('');$('out').classList.remove('hide');
+  $('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([js],{type:'text/javascript'}));a.download='data.js';a.click()};
+  const link=location.href.replace(/admin\.html.*$/,'');
+  $('inv').value=`🎅🎄 HO HO HO! Đến giờ bốc thăm ${$('t').value} rồi cả nhà ơi! 🎁\n\n👉 Bấm vào đây: ${link}\n\n1️⃣ Chọn tên của bạn\n${pl?'2️⃣ Nhập mã PIN riêng (Santa gửi riêng cho bạn)\n3️⃣':'2️⃣'} Bấm QUAY và khám phá xem bạn sẽ tặng quà cho ai!\n\n🤫 Nhớ giữ bí mật tuyệt đối tới ngày trao quà nhé! ✨🎉`;
+  $('ci').onclick=()=>navigator.clipboard.writeText($('inv').value);
+  $('pinCard').classList.toggle('hide',!pl);const tb=$('tb');tb.textContent='';
+  names.forEach((n,i)=>{const tr=tb.insertRow(),b=document.createElement('button');
+    tr.insertCell().textContent=n;tr.insertCell().innerHTML='<b></b>';tr.cells[1].firstChild.textContent=pins[i];
+    b.className='sm';b.textContent='📋 Copy';
+    b.onclick=()=>{navigator.clipboard.writeText(`🎅 Chào ${n}! Mã PIN bí mật của bạn là ${pins[i]} 🔑 Dùng nó ở vòng quay để mở hộp quà của riêng bạn nhé – đừng cho ai biết đó! 🤫🎁`);b.textContent='✅ Đã copy'};
+    tr.insertCell().append(b)});
+  $('out').scrollIntoView({behavior:'smooth'});
+};
+</script>
+</body>
+</html>

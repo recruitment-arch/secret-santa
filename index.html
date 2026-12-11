@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🎅 Secret Santa – Quay là mê!</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cf"></canvas>
+<div class="wrap">
+  <div class="big">🎅🎁🎄</div>
+  <h1 id="ttl">Secret Santa</h1>
+  <p class="sub">Phép màu Giáng sinh đang chờ bạn! Chọn tên, quay vòng quay và khám phá xem bạn sẽ là Santa bí mật của ai nhé! ✨</p>
+  <p class="sub" id="note"></p>
+
+  <div class="card">
+    <label for="name">🙋 Bạn là ai?</label>
+    <input id="name" list="dl" placeholder="Gõ hoặc chọn tên của bạn…" autocomplete="off">
+    <datalist id="dl"></datalist>
+    <div id="pinbox" class="hide">
+      <label for="pin">🔑 Mã PIN bí mật của bạn</label>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Nhập mã PIN ông già Noel gửi riêng cho bạn">
+    </div>
+    <p class="err" id="msg"></p>
+    <div class="center"><button id="go">🎡 QUAY NGAY!</button></div>
+  </div>
+
+  <div id="tick">🎄 Sẵn sàng chưa? 🎄</div>
+  <div id="stage"><div id="ptr">🔻</div><canvas id="wheel"></canvas><div id="hub">🎅</div></div>
+
+  <div id="res" class="card letter hide">
+    <div style="font-size:1.4rem;font-weight:800">💌 Thư khẩn từ Ông Già Noel 💌</div>
+    <p>Ting ting! Bạn chính là Santa bí mật của…</p>
+    <div class="who" id="who"></div>
+    <p class="tip" id="tip"></p>
+    <button id="again" class="alt">🎡 Quay lại cho vui</button>
+  </div>
+  <p class="sub">🤫 Giữ bí mật tuyệt đối cho tới ngày trao quà nha!</p>
+</div>
+
+<script src="data.js"></script>
+<script>
+const D=window.SANTA||{list:[]},$=id=>document.getElementById(id);
+/* ---- Mã hoá (giống admin.html) ---- */
+const enc=new TextEncoder(),dec=new TextDecoder(),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const norm=s=>s.trim().toLowerCase().normalize('NFC');
+async function mkKey(name,pin,salt){const m=await crypto.subtle.importKey('raw',enc.encode(norm(name)+'|'+pin),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['decrypt'])}
+async function openBox(e,pin){return dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb(e.i)},await mkKey(e.n,pin,unb(e.s)),unb(e.c)))}
+
+const TIPS=['Chuẩn bị một món quà thật bất ngờ nhé, người nhận sẽ nhớ mãi! 🎁','Bí mật là linh hồn của Santa. Suỵt… không hé nửa lời! 🤫','Hãy tặng bằng cả trái tim, món quà nào cũng thành kỳ diệu! ❤️','Một lời chúc dễ thương kèm theo sẽ làm quà lung linh gấp đôi! ✨','Bạn đang giữ trong tay niềm vui của một người. Tuyệt vời quá! 🌟'];
+let NS=[],rot=0,busy=false,ac;
+
+function tickSound(){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=650+Math.random()*250;g.gain.value=.04;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.03)}catch{}}
+function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+
+function buildWheel(names){
+  NS=names;const c=$('wheel'),S=640,x=c.getContext('2d'),R=S/2,n=names.length,a=2*Math.PI/n,cols=['#d62839','#0f7b4a','#ffc83d','#f4f1e8'];
+  c.width=c.height=S;rot=0;c.style.transform='rotate(0deg)';
+  names.forEach((m,i)=>{
+    x.beginPath();x.moveTo(R,R);x.arc(R,R,R,-Math.PI/2+i*a,-Math.PI/2+(i+1)*a);x.fillStyle=cols[i%4];x.fill();
+    x.save();x.translate(R,R);x.rotate(-Math.PI/2+(i+.5)*a);x.textAlign='right';x.textBaseline='middle';
+    x.fillStyle=i%4>1?'#3a1010':'#fff';x.font=`700 ${Math.max(9,Math.min(22,R*a*.42))}px 'Baloo 2',sans-serif`;
+    x.fillText(m.length>18?m.slice(0,17)+'…':m,R-14,0);x.restore();
+  });
+}
+
+function spin(target){return new Promise(done=>{
+  const n=NS.length,seg=360/n,i=NS.indexOf(target),jit=(Math.random()-.5)*seg*.7,
+  fin=360*7+((360-((i+.5)*seg+jit)%360)%360),t0=performance.now(),T=7000;let last=-1;
+  (function f(now){
+    const p=Math.min(1,(now-t0)/T);rot=fin*(1-Math.pow(1-p,4));
+    $('wheel').style.transform=`rotate(${rot}deg)`;
+    const idx=Math.floor((((-rot%360)+360)%360)/seg)%n;
+    if(idx!==last){last=idx;$('tick').textContent=NS[idx];tickSound()}
+    p<1?requestAnimationFrame(f):done();
+  })(t0);
+})}
+
+function confetti(){
+  const c=$('cf'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;
+  const P=Array.from({length:170},()=>({x:Math.random()*c.width,y:-Math.random()*c.height*.6,vx:Math.random()*4-2,vy:2+Math.random()*4,s:6+Math.random()*7,r:Math.random()*6,k:['#ffc83d','#ff4d5e','#2fb877','#fff','#6ec6ff'][Math.random()*5|0]}));
+  let f=0;(function a(){x.clearRect(0,0,c.width,c.height);
+    P.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.r+=.12;x.fillStyle=p.k;x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillRect(-p.s/2,-p.s/2,p.s,p.s*.6);x.restore()});
+    ++f<280?requestAnimationFrame(a):x.clearRect(0,0,c.width,c.height)})();
+}
+
+function reveal(target,fresh){
+  $('who').textContent='🎁 '+target+' 🎁';$('tip').textContent=TIPS[Math.random()*TIPS.length|0];
+  $('tick').textContent='🎉 '+target+' 🎉';$('res').classList.remove('hide');
+  $('res').scrollIntoView({behavior:'smooth',block:'center'});if(fresh)confetti();
+}
+
+async function go(replay){
+  if(busy)return;const name=$('name').value,e=D.list.find(x=>norm(x.n)===norm(name)),msg=t=>$('msg').textContent=t;
+  if(!e)return msg('Ơ, chưa thấy tên này trong danh sách! Gõ hoặc chọn đúng tên của bạn nhé 🔍');
+  const lock=localStorage.ss_lock;
+  if(!D.pin&&lock&&lock!==e.n)return msg(`Thiết bị này đã dành cho "${lock}" rồi nha! Bốc hộ bạn khác là phạm luật Santa đó 🙅🎅`);
+  busy=true;msg('🔐 Đang mở hộp quà bí mật…');
+  let target;
+  try{target=await openBox(e,D.pin?$('pin').value.trim():'')}
+  catch{busy=false;return msg('Mã PIN chưa đúng rồi, thử lại nha! 🔑')}
+  msg('');if(!D.pin)localStorage.ss_lock=e.n;
+  const seen=localStorage['ss_'+e.n];localStorage['ss_'+e.n]=1;localStorage.ss_last=e.n;
+  if(seen&&!replay){busy=false;label();return reveal(target,false)}
+  $('res').classList.add('hide');$('go').disabled=$('again').disabled=true;
+  buildWheel(shuffle(D.list.filter(x=>x!==e).map(x=>x.n)));
+  await spin(target);$('go').disabled=$('again').disabled=false;busy=false;label();reveal(target,true);
+}
+function label(){const e=D.list.find(x=>norm(x.n)===norm($('name').value));
+  $('go').textContent=e&&localStorage['ss_'+e.n]?'👀 Xem lại người tôi tặng':'🎡 QUAY NGAY!'}
+
+/* ---- Khởi động ---- */
+if(!D.list.length){$('msg').textContent='Chưa có dữ liệu! Hãy mở admin.html để tạo vòng quay trước nhé 🎄';$('go').disabled=true}
+else{
+  document.title='🎅 '+(D.title||'Secret Santa');$('ttl').textContent=D.title||'Secret Santa';$('note').textContent=D.note||'';
+  D.list.forEach(x=>{const o=document.createElement('option');o.value=x.n;$('dl').append(o)});
+  if(D.pin){$('pinbox').classList.remove('hide');$('pin').maxLength=D.pin}
+  $('name').value=D.pin?(localStorage.ss_last||''):(localStorage.ss_lock||'');
+  buildWheel(shuffle(D.list.map(x=>x.n)));label();
+}
+$('name').oninput=label;$('go').onclick=()=>go(false);$('again').onclick=()=>go(true);
+$('pin').onkeydown=$('name').onkeydown=e=>{if(e.key==='Enter')go(false)};
+for(let i=0;i<28;i++){const s=document.createElement('div');s.className='snow';s.textContent='❄';
+  s.style.cssText=`left:${Math.random()*100}vw;font-size:${10+Math.random()*16}px;animation-duration:${6+Math.random()*8}s;animation-delay:-${Math.random()*10}s;opacity:.7`;document.body.append(s)}
+</script>
+</body>
+</html>
