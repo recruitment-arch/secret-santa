@@ -54,7 +54,7 @@ const TIPS=['Chuẩn bị một món quà thật bất ngờ nhé, người nh�
 let NS=[],rot=0,busy=false,ac;
 
 /* ---- Ghi nhận ai đã quay: dán link Apps Script (kết thúc bằng /exec) vào đây. Để trống = không ghi ---- */
-const TRACK_URL='https://script.google.com/a/macros/sunriseevents.com.vn/s/AKfycbxGDFgJvTGdTaojiEnzLiaGHxd_Fq605vvvJiTet2FU5lezweTgj4qKwNS8utfaaYp4/exec';
+const TRACK_URL='https://script.google.com/macros/s/AKfycbzn9ND3jK8dB-39HWqZSxfAChW_IM9RfzbpH1JuU9UCZ_t5VJGy0GyqvEK174wPffz6/exec';
 function track(name,type){ // chỉ gửi TÊN + loại hành động, tuyệt đối không gửi người được tặng
   if(!TRACK_URL)return;
   try{fetch(TRACK_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify({name,type})})}catch{}
